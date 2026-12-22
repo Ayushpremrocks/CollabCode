@@ -7,18 +7,17 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Uses real responses captured from https://wandbox.org/api/compile.json. */
+/** Tests WandboxExecutor response mapping and CodeExecutionService language checks. */
 class CodeExecutionServiceTest {
 
     private final ObjectMapper mapper = new ObjectMapper();
 
     private ExecuteCodeResponse map(String json) throws Exception {
-        return CodeExecutionService.map(mapper.readValue(json, CodeExecutionService.WandboxResponse.class));
+        return WandboxExecutor.map(mapper.readValue(json, WandboxExecutor.WandboxResponse.class));
     }
 
     @Test
     void compileErrorIsReportedWithTheCompilerMessage() throws Exception {
-        // gcc-head: int main(){ return 0 }
         ExecuteCodeResponse r = map("""
                 {"status":"1","signal":"","compiler_output":"","compiler_error":"prog.cc:1:21: error: expected ';' before '}' token\\n","compiler_message":"prog.cc:1:21: error: expected ';' before '}' token\\n","program_output":"","program_error":"","program_message":""}
                 """);
@@ -61,7 +60,8 @@ class CodeExecutionServiceTest {
 
     @Test
     void unsupportedLanguageIsRejectedWithoutANetworkCall() {
-        ExecuteCodeResponse r = new CodeExecutionService().execute(
+        CodeExecutionService service = new CodeExecutionService(new OnlineCompilerExecutor("unused", "https://api.onlinecompiler.io"));
+        ExecuteCodeResponse r = service.execute(
                 ExecuteCodeRequest.builder().code("fun main() {}").language("kotlin").build());
         assertThat(r.getStatusId()).isZero();
         assertThat(r.getStatus()).isEqualTo("Not Supported");

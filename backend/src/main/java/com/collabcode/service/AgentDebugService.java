@@ -226,7 +226,7 @@ public class AgentDebugService {
 
         if ("java".equalsIgnoreCase(language)) {
             sb.append("## Environment Note\n\n");
-            sb.append("The Java source file is saved as `prog.java`. Do NOT declare a `public class` unless it is named `prog`; use a non-public class (e.g. `class Main { public static void main(String[] args) { ... } }`).\n\n");
+            sb.append("Use a non-public entry class (e.g. `class Main { public static void main(String[] args) { ... } }`) so it compiles regardless of the sandbox's source filename.\n\n");
         }
 
         sb.append("## Instructions\n\n");

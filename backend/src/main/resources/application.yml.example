@@ -46,6 +46,17 @@ app:
     api-key: ${GEMINI_API_KEY:}
     model: ${GEMINI_MODEL:gemini-3.1-flash-lite}
 
+  execution:
+    # 'onlinecompiler' (default, works on Render) or 'wandbox' (local-only opt-in).
+    # There is no automatic fallback between providers.
+    provider: ${EXECUTION_PROVIDER:onlinecompiler}
+
+  onlinecompiler:
+    # Loaded from ONLINECOMPILER_API_KEY (backend/.env locally, Render env var in production).
+    # NEVER expose this to the frontend or commit it.
+    api-key: ${ONLINECOMPILER_API_KEY:}
+    base-url: ${ONLINECOMPILER_BASE_URL:https://api.onlinecompiler.io}
+
   yjs:
     # How often changed documents are persisted to the database.
     flush-interval-ms: ${YJS_FLUSH_INTERVAL_MS:60000}
