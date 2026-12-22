@@ -1,9 +1,9 @@
 package com.collabcode.websocket;
 
 import com.collabcode.model.User;
-import com.collabcode.security.ClerkJwtValidator;
+import com.collabcode.repository.UserRepository;
+import com.collabcode.security.JwtService;
 import com.collabcode.service.RoomService;
-import com.collabcode.service.UserProvisioningService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.messaging.Message;
@@ -18,6 +18,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -26,20 +27,20 @@ import static org.mockito.Mockito.*;
 
 class StompAuthChannelInterceptorTest {
 
-    private ClerkJwtValidator validator;
+    private JwtService jwtService;
     private RoomService roomService;
     private StompAuthChannelInterceptor interceptor;
     private final MessageChannel channel = mock(MessageChannel.class);
-    private final StompPrincipal alice = new StompPrincipal(2L, "alice", "user_alice");
+    private final StompPrincipal alice = new StompPrincipal(2L, "alice");
 
     @BeforeEach
     void setUp() {
-        validator = mock(ClerkJwtValidator.class);
+        jwtService = mock(JwtService.class);
         roomService = mock(RoomService.class);
-        UserProvisioningService provisioning = mock(UserProvisioningService.class);
-        when(provisioning.getOrCreateUser(any(), any(), any()))
-                .thenReturn(User.builder().id(2L).username("alice").clerkUserId("user_alice").build());
-        interceptor = new StompAuthChannelInterceptor(validator, provisioning, roomService);
+        UserRepository users = mock(UserRepository.class);
+        when(users.findById(2L))
+                .thenReturn(Optional.of(User.builder().id(2L).username("alice").build()));
+        interceptor = new StompAuthChannelInterceptor(jwtService, users, roomService);
 
         when(roomService.getAccess(any(), any())).thenReturn(RoomService.RoomAccess.NONE);
         when(roomService.getAccess("MYROOM12", 2L))
@@ -66,7 +67,7 @@ class StompAuthChannelInterceptorTest {
 
     @Test
     void connectWithExpiredTokenIsRejected() {
-        when(validator.decode("expired")).thenThrow(new BadJwtException("Jwt expired"));
+        when(jwtService.decode("expired")).thenThrow(new BadJwtException("Jwt expired"));
         assertThatThrownBy(() -> interceptor.preSend(frame(StompCommand.CONNECT, null, "Bearer expired"), channel))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("expired");
@@ -74,8 +75,8 @@ class StompAuthChannelInterceptorTest {
 
     @Test
     void connectWithValidTokenAttachesPrincipalWithUserId() {
-        when(validator.decode("good")).thenReturn(Jwt.withTokenValue("good").header("alg", "RS256")
-                .subject("user_alice").issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build());
+        when(jwtService.decode("good")).thenReturn(Jwt.withTokenValue("good").header("alg", "HS256")
+                .subject("2").issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build());
         Message<?> out = interceptor.preSend(frame(StompCommand.CONNECT, null, "Bearer good"), channel);
         StompPrincipal p = StompAuthChannelInterceptor.principalOf(StompHeaderAccessor.wrap(out).getUser());
         assertThat(p).isNotNull();

@@ -74,6 +74,8 @@ export function ChatPanel({ messages, currentUsername, onSend }: ChatPanelProps)
 
       <div className="p-3 border-t flex gap-2 items-end shrink-0" style={{ borderColor: 'var(--cc-border)' }}>
         <textarea
+          id="room-chat-message"
+          name="chatMessage"
           className="cc-input text-xs"
           value={inputValue}
           onChange={(e) => setInputValue(e.target.value)}

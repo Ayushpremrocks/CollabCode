@@ -2,11 +2,11 @@ package e2e;
 
 import com.collabcode.event.RoomEvents;
 import com.collabcode.model.User;
-import com.collabcode.security.ClerkJwtValidator;
+import com.collabcode.repository.UserRepository;
+import com.collabcode.security.JwtService;
 import com.collabcode.service.DocumentService;
 import com.collabcode.service.PresenceService;
 import com.collabcode.service.RoomService;
-import com.collabcode.service.UserProvisioningService;
 import com.collabcode.websocket.YjsWebSocketHandler;
 import com.collabcode.websocket.yjs.YjsRoom;
 import com.collabcode.websocket.yjs.YjsRoomManager;
@@ -74,19 +74,23 @@ public class YjsRelayE2EServer implements WebSocketConfigurer {
             return null;
         }).when(documents).saveSnapshot(anyString(), any());
 
-        ClerkJwtValidator validator = mock(ClerkJwtValidator.class);
-        when(validator.decode(anyString())).thenAnswer(inv -> {
+        JwtService jwtService = mock(JwtService.class);
+        when(jwtService.decode(anyString())).thenAnswer(inv -> {
             String token = inv.getArgument(0);
             if (!token.startsWith("user_")) throw new BadJwtException("Jwt expired");
-            return Jwt.withTokenValue(token).header("alg", "RS256").subject(token)
+            long id = userIds.computeIfAbsent(token, k -> (long) (userIds.size() + 1));
+            return Jwt.withTokenValue(token).header("alg", "HS256").subject(String.valueOf(id))
                     .issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build();
         });
 
-        UserProvisioningService users = mock(UserProvisioningService.class);
-        when(users.getOrCreateUser(anyString(), any(), any())).thenAnswer(inv -> {
-            String sub = inv.getArgument(0);
-            long id = userIds.computeIfAbsent(sub, k -> (long) (userIds.size() + 1));
-            return User.builder().id(id).username(sub).clerkUserId(sub).build();
+        UserRepository users = mock(UserRepository.class);
+        when(users.findById(anyLong())).thenAnswer(inv -> {
+            long id = inv.getArgument(0);
+            String name = userIds.entrySet().stream()
+                    .filter(e -> e.getValue() == id)
+                    .map(Map.Entry::getKey)
+                    .findFirst().orElse("user_" + id);
+            return Optional.of(User.builder().id(id).username(name).build());
         });
 
         RoomService rooms = mock(RoomService.class);
@@ -100,7 +104,7 @@ public class YjsRelayE2EServer implements WebSocketConfigurer {
         });
 
         this.manager = new YjsRoomManager(documents);
-        this.handler = new YjsWebSocketHandler(manager, rooms, mock(PresenceService.class), validator, users);
+        this.handler = new YjsWebSocketHandler(manager, rooms, mock(PresenceService.class), jwtService, users);
     }
 
     @Override

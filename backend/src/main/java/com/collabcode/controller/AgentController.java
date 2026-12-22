@@ -25,7 +25,7 @@ import java.util.Map;
  *   - /api/agent/debug  (agentic: inspect code, run it, propose fix, verify, await approval)
  *   - /api/agent/apply  (apply an approved agent patch to the Yjs document)
  *
- * Security: all endpoints require a valid Clerk JWT (enforced by SecurityConfig).
+ * Security: all endpoints require a valid JWT (enforced by SecurityConfig).
  * The GEMINI_API_KEY is never included in any response.
  */
 @RestController

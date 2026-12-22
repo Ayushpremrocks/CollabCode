@@ -2,8 +2,7 @@ import { AuthPageLayout } from '../components/auth/AuthPageLayout';
 
 /**
  * CollabCode Sign In Page.
- * Uses custom developer-tool UI powered by Clerk's headless useSignIn hook.
- * Fully supports Google OAuth, Email/Password authentication, and seamless redirection.
+ * Uses built-in email/password authentication backed by Spring Security + JWT.
  */
 export function LoginPage() {
   return <AuthPageLayout initialMode="signin" />;

@@ -123,7 +123,7 @@ export function EditorPage() {
   const [showAuthorNames, setShowAuthorNames] = useState(() => readStorage(AUTHOR_NAMES_KEY) === 'true');
 
   const joined = room !== null;
-  const isHost = !!(room?.ownerClerkId && user?.clerkUserId && room.ownerClerkId === user.clerkUserId);
+  const isHost = !!(room && user && room.ownerId === user.userId);
   const canEdit = !isReadOnly || isHost;
 
   // Wait for the backend username so colours/authorship match what others see.
@@ -440,6 +440,8 @@ export function EditorPage() {
               <div className="flex-1 min-h-0 overflow-auto p-3">
                 {ioTab === 'input' ? (
                   <textarea
+                    id="program-stdin"
+                    name="stdin"
                     className="cc-input font-code text-xs h-full"
                     value={stdin}
                     onChange={(e) => setStdin(e.target.value)}

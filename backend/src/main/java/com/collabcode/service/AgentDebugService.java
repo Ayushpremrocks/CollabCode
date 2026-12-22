@@ -224,6 +224,11 @@ public class AgentDebugService {
             sb.append("## User Context\n\n").append(userHint).append("\n\n");
         }
 
+        if ("java".equalsIgnoreCase(language)) {
+            sb.append("## Environment Note\n\n");
+            sb.append("The Java source file is saved as `prog.java`. Do NOT declare a `public class` unless it is named `prog`; use a non-public class (e.g. `class Main { public static void main(String[] args) { ... } }`).\n\n");
+        }
+
         sb.append("## Instructions\n\n");
         sb.append("1. Start your response with `REASONING:` followed by 2–4 sentences explaining what is wrong and how you will fix it.\n");
         sb.append("2. Then provide the **complete** corrected code in a single fenced code block (```").append(language).append(" ... ```).\n");

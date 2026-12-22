@@ -1,10 +1,10 @@
 package com.collabcode.websocket;
 
 import com.collabcode.model.User;
-import com.collabcode.security.ClerkJwtValidator;
+import com.collabcode.repository.UserRepository;
+import com.collabcode.security.JwtService;
 import com.collabcode.service.PresenceService;
 import com.collabcode.service.RoomService;
-import com.collabcode.service.UserProvisioningService;
 import com.collabcode.websocket.yjs.YjsProtocol;
 import com.collabcode.websocket.yjs.YjsRoomManager;
 import org.junit.jupiter.api.BeforeEach;
@@ -16,6 +16,7 @@ import org.springframework.web.socket.WebSocketSession;
 
 import java.net.URI;
 import java.time.Instant;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.*;
@@ -23,7 +24,7 @@ import static org.mockito.Mockito.*;
 
 class YjsWebSocketHandlerTest {
 
-    private ClerkJwtValidator validator;
+    private JwtService jwtService;
     private RoomService roomService;
     private YjsRoomManager manager;
     private PresenceService presence;
@@ -31,17 +32,17 @@ class YjsWebSocketHandlerTest {
 
     @BeforeEach
     void setUp() {
-        validator = mock(ClerkJwtValidator.class);
+        jwtService = mock(JwtService.class);
         roomService = mock(RoomService.class);
         manager = mock(YjsRoomManager.class);
         presence = mock(PresenceService.class);
-        UserProvisioningService provisioning = mock(UserProvisioningService.class);
-        when(provisioning.getOrCreateUser(any(), any(), any()))
-                .thenReturn(User.builder().id(5L).username("eve").clerkUserId("user_eve").build());
-        when(validator.decode("good")).thenReturn(Jwt.withTokenValue("good").header("alg", "RS256")
-                .subject("user_eve").issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build());
-        when(validator.decode("expired")).thenThrow(new BadJwtException("Jwt expired"));
-        handler = new YjsWebSocketHandler(manager, roomService, presence, validator, provisioning);
+        UserRepository users = mock(UserRepository.class);
+        when(users.findById(5L))
+                .thenReturn(Optional.of(User.builder().id(5L).username("eve").build()));
+        when(jwtService.decode("good")).thenReturn(Jwt.withTokenValue("good").header("alg", "HS256")
+                .subject("5").issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(60)).build());
+        when(jwtService.decode("expired")).thenThrow(new BadJwtException("Jwt expired"));
+        handler = new YjsWebSocketHandler(manager, roomService, presence, jwtService, users);
     }
 
     private WebSocketSession session(String url) {

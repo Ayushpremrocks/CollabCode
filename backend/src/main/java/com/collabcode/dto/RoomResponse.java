@@ -18,7 +18,6 @@ public class RoomResponse {
     private String name;
     private String ownerUsername;
     private Long ownerId;
-    private String ownerClerkId;
     private Instant createdAt;
     private Instant expiresAt;
     private boolean isLocked;

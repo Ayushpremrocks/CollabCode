@@ -1,88 +1,107 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
-import { useAuth as useClerkAuth, useClerk, useUser } from '@clerk/clerk-react';
-import api, { setTokenGetter, type TokenGetter } from '../services/api';
+import { setTokenGetter, type TokenGetter } from '../services/api';
+import {
+  authService,
+  clearStoredToken,
+  getStoredToken,
+  type AuthUserResponse,
+  type LoginPayload,
+  type RegisterPayload,
+} from '../services/authService';
 
 export interface AppUser {
-  /** Local database id (0 until /users/me has loaded). */
+  /** Local database id. */
   userId: number;
-  /**
-   * The backend's username for this user — the same value the server puts in chat
-   * messages, presence and room ownership. Falls back to the email prefix until loaded.
-   */
+  /** The backend's username for this user — matches chat, presence, and ownership. */
   username: string;
   /** Human-friendly name for display. */
   displayName: string;
   email: string;
   imageUrl: string;
-  clerkUserId: string;
 }
 
 interface AuthContextType {
   user: AppUser | null;
   isAuthenticated: boolean;
   loading: boolean;
+  login: (payload: LoginPayload) => Promise<void>;
+  register: (payload: RegisterPayload) => Promise<void>;
   logout: () => Promise<void>;
   getToken: TokenGetter;
 }
 
-interface BackendMe {
-  clerkUserId: string;
-  id: number;
-  username: string;
-}
-
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
+function toAppUser(u: AuthUserResponse): AppUser {
+  return {
+    userId: u.id,
+    username: u.username,
+    displayName: u.username,
+    email: u.email,
+    imageUrl: '',
+  };
+}
+
 export function AuthProvider({ children }: { children: ReactNode }) {
-  const { isSignedIn, isLoaded, getToken: clerkGetToken } = useClerkAuth();
-  const { user: clerkUser } = useUser();
-  const { signOut } = useClerk();
-  const [me, setMe] = useState<BackendMe | null>(null);
+  const [user, setUser] = useState<AppUser | null>(null);
+  const [loading, setLoading] = useState<boolean>(() => getStoredToken() !== null);
 
-  const getToken = useCallback<TokenGetter>(
-    (options) => clerkGetToken(options?.fresh ? { skipCache: true } : undefined),
-    [clerkGetToken],
-  );
+  const getToken = useCallback<TokenGetter>(async () => getStoredToken(), []);
 
   useEffect(() => {
-    setTokenGetter(isSignedIn ? getToken : null);
-  }, [getToken, isSignedIn]);
+    setTokenGetter(getToken);
+    return () => setTokenGetter(null);
+  }, [getToken]);
 
-  const clerkUserId = clerkUser?.id;
   useEffect(() => {
-    if (!isSignedIn || !clerkUserId) return;
+    const token = getStoredToken();
+    if (!token) {
+      return;
+    }
     let cancelled = false;
-    api.get<{ id: number; username: string }>('/users/me')
-      .then((res) => {
-        if (!cancelled) setMe({ clerkUserId, id: res.data.id, username: res.data.username });
+    authService
+      .me()
+      .then((me) => {
+        if (!cancelled) setUser(toAppUser(me));
       })
-      .catch((err) => console.warn('[Auth] Could not load backend profile', err));
+      .catch(() => {
+        if (!cancelled) {
+          clearStoredToken();
+          setUser(null);
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
     return () => {
       cancelled = true;
     };
-  }, [isSignedIn, clerkUserId]);
+  }, []);
 
-  const user = useMemo<AppUser | null>(() => {
-    if (!clerkUser) return null;
-    const email = clerkUser.primaryEmailAddress?.emailAddress ?? '';
-    const backend = me && me.clerkUserId === clerkUser.id ? me : null;
-    return {
-      userId: backend?.id ?? 0,
-      username: backend?.username ?? (email.split('@')[0] || 'user'),
-      displayName: clerkUser.fullName || clerkUser.firstName || clerkUser.username || email.split('@')[0] || 'User',
-      email,
-      imageUrl: clerkUser.imageUrl ?? '',
-      clerkUserId: clerkUser.id,
-    };
-  }, [clerkUser, me]);
+  const login = useCallback(async (payload: LoginPayload) => {
+    const res = await authService.login(payload);
+    setUser(toAppUser(res.user));
+  }, []);
+
+  const register = useCallback(async (payload: RegisterPayload) => {
+    const res = await authService.register(payload);
+    setUser(toAppUser(res.user));
+  }, []);
+
+  const logout = useCallback(async () => {
+    clearStoredToken();
+    setUser(null);
+  }, []);
 
   const value = useMemo<AuthContextType>(() => ({
     user,
-    isAuthenticated: isSignedIn ?? false,
-    loading: !isLoaded,
-    logout: () => signOut(),
+    isAuthenticated: user !== null,
+    loading,
+    login,
+    register,
+    logout,
     getToken,
-  }), [user, isSignedIn, isLoaded, signOut, getToken]);
+  }), [user, loading, login, register, logout, getToken]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

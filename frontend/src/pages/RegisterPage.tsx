@@ -2,8 +2,7 @@ import { AuthPageLayout } from '../components/auth/AuthPageLayout';
 
 /**
  * CollabCode Register / Sign Up Page.
- * Uses custom developer-tool UI powered by Clerk's headless useSignUp hook.
- * Fully supports Google OAuth, Email/Password account creation, email verification code step, and redirection.
+ * Uses built-in email/username/password registration backed by Spring Security + BCrypt + JWT.
  */
 export function RegisterPage() {
   return <AuthPageLayout initialMode="signup" />;

@@ -9,6 +9,7 @@ import com.collabcode.model.RoomParticipant;
 import com.collabcode.model.User;
 import com.collabcode.repository.RoomParticipantRepository;
 import com.collabcode.repository.RoomRepository;
+import com.collabcode.repository.UserRepository;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
@@ -38,20 +39,20 @@ public class RoomService {
 
     private final RoomRepository roomRepository;
     private final RoomParticipantRepository participantRepository;
+    private final UserRepository userRepository;
     private final DocumentService documentService;
-    private final UserProvisioningService userProvisioningService;
     private final ApplicationEventPublisher events;
     private final SecureRandom random = new SecureRandom();
 
     public RoomService(RoomRepository roomRepository,
                        RoomParticipantRepository participantRepository,
+                       UserRepository userRepository,
                        @Lazy DocumentService documentService,
-                       UserProvisioningService userProvisioningService,
                        ApplicationEventPublisher events) {
         this.roomRepository = roomRepository;
         this.participantRepository = participantRepository;
+        this.userRepository = userRepository;
         this.documentService = documentService;
-        this.userProvisioningService = userProvisioningService;
         this.events = events;
     }
 
@@ -69,8 +70,9 @@ public class RoomService {
     // ── Create / join / read ─────────────────────────────────────────────────
 
     @Transactional
-    public RoomResponse createRoom(CreateRoomRequest request, String clerkUserId, String username, String email) {
-        User owner = userProvisioningService.getOrCreateUser(clerkUserId, username, email);
+    public RoomResponse createRoom(CreateRoomRequest request, Long userId) {
+        User owner = userRepository.findById(userId)
+                .orElseThrow(() -> new SecurityException("User not found"));
 
         Room room = roomRepository.save(Room.builder()
                 .roomCode(generateUniqueCode())
@@ -83,8 +85,9 @@ public class RoomService {
     }
 
     @Transactional
-    public RoomResponse joinRoom(String roomCode, String clerkUserId, String username, String email) {
-        User user = userProvisioningService.getOrCreateUser(clerkUserId, username, email);
+    public RoomResponse joinRoom(String roomCode, Long userId) {
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new SecurityException("User not found"));
         Room room = findRoom(roomCode);
 
         if (isExpired(room)) {
@@ -228,7 +231,6 @@ public class RoomService {
                 .name(room.getName())
                 .ownerUsername(room.getOwner().getUsername())
                 .ownerId(room.getOwner().getId())
-                .ownerClerkId(room.getOwner().getClerkUserId())
                 .createdAt(room.getCreatedAt())
                 .expiresAt(room.getExpiresAt())
                 .isLocked(room.isLocked())

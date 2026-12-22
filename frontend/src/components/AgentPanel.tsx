@@ -64,6 +64,8 @@ export function AgentPanel({ getCode, currentLanguage }: AgentPanelProps) {
 
       <div className="relative">
         <textarea
+          id="agent-prompt"
+          name="agentPrompt"
           className="cc-input text-xs"
           value={prompt}
           onChange={(e) => setPrompt(e.target.value.slice(0, MAX_PROMPT_LENGTH))}

@@ -7,6 +7,7 @@ import com.collabcode.model.RoomParticipant;
 import com.collabcode.model.User;
 import com.collabcode.repository.RoomParticipantRepository;
 import com.collabcode.repository.RoomRepository;
+import com.collabcode.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
@@ -25,24 +26,24 @@ class RoomServiceTest {
 
     private RoomRepository rooms;
     private RoomParticipantRepository participants;
+    private UserRepository users;
     private ApplicationEventPublisher events;
-    private UserProvisioningService provisioning;
     private RoomService service;
 
-    private final User owner = User.builder().id(1L).username("host").clerkUserId("user_host").build();
-    private final User guest = User.builder().id(2L).username("guest").clerkUserId("user_guest").build();
-    private final User stranger = User.builder().id(3L).username("stranger").clerkUserId("user_x").build();
+    private final User owner = User.builder().id(1L).username("host").build();
+    private final User guest = User.builder().id(2L).username("guest").build();
+    private final User stranger = User.builder().id(3L).username("stranger").build();
     private Room room;
 
     @BeforeEach
     void setUp() {
         rooms = mock(RoomRepository.class);
         participants = mock(RoomParticipantRepository.class);
+        users = mock(UserRepository.class);
         events = mock(ApplicationEventPublisher.class);
-        provisioning = mock(UserProvisioningService.class);
         DocumentService documents = mock(DocumentService.class);
         when(documents.getLanguage(anyString())).thenReturn("python");
-        service = new RoomService(rooms, participants, documents, provisioning, events);
+        service = new RoomService(rooms, participants, users, documents, events);
 
         room = Room.builder().id(10L).roomCode("ABCD2345").name("Demo").owner(owner)
                 .expiresAt(Instant.now().plusSeconds(3600)).build();
@@ -101,12 +102,12 @@ class RoomServiceTest {
     @Test
     void lockedRoomRejectsNewcomersButLetsExistingParticipantsBackIn() {
         room.setLocked(true);
-        when(provisioning.getOrCreateUser(eq("user_x"), any(), any())).thenReturn(stranger);
-        when(provisioning.getOrCreateUser(eq("user_guest"), any(), any())).thenReturn(guest);
+        when(users.findById(3L)).thenReturn(Optional.of(stranger));
+        when(users.findById(2L)).thenReturn(Optional.of(guest));
 
-        assertThatThrownBy(() -> service.joinRoom("ABCD2345", "user_x", null, null))
+        assertThatThrownBy(() -> service.joinRoom("ABCD2345", 3L))
                 .isInstanceOf(SecurityException.class);
-        assertThat(service.joinRoom("ABCD2345", "user_guest", null, null).getRoomCode()).isEqualTo("ABCD2345");
+        assertThat(service.joinRoom("ABCD2345", 2L).getRoomCode()).isEqualTo("ABCD2345");
         verify(participants, never()).save(any(RoomParticipant.class));
     }
 
@@ -116,9 +117,5 @@ class RoomServiceTest {
         User impostor = User.builder().id(99L).username("host").build();
         assertThat(service.isOwner("ABCD2345", impostor.getId())).isFalse();
         assertThat(service.isOwner("ABCD2345", owner.getId())).isTrue();
-    }
-
-    private static String eq(String s) {
-        return org.mockito.ArgumentMatchers.eq(s);
     }
 }

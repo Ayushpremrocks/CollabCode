@@ -25,7 +25,7 @@ public class GeminiService {
     private volatile Client client;
 
     public GeminiService(@Value("${app.gemini.api-key:}") String apiKey,
-                         @Value("${app.gemini.model:gemini-3.6-flash}") String model) {
+                         @Value("${app.gemini.model:gemini-3.1-flash-lite}") String model) {
         this.apiKey = apiKey;
         this.model = model;
     }

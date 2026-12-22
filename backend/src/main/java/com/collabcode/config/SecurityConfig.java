@@ -1,7 +1,6 @@
 package com.collabcode.config;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import com.collabcode.security.JwtService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -10,9 +9,9 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.security.oauth2.jwt.JwtValidators;
-import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
@@ -22,55 +21,45 @@ import java.util.Arrays;
 import java.util.List;
 
 /**
- * Spring Security configuration using Clerk for authentication.
+ * Spring Security configuration for CollabCode's built-in JWT authentication.
  *
- * - REST: validated by oauth2ResourceServer().jwt() against Clerk's JWKS.
- * - WebSockets: the upgrade is permitted at HTTP level; YjsWebSocketHandler and
- *   StompAuthChannelInterceptor validate the token with the same JwtDecoder.
- * - /api/health is public so the frontend can wake the Render free-tier instance
- *   while the user is still signing in.
+ * - /api/auth/** and GET /api/health are public.
+ * - All other REST endpoints validate the HS256 JWT via {@link JwtService}.
+ * - WebSocket upgrades are permitted at HTTP level; YjsWebSocketHandler and
+ *   StompAuthChannelInterceptor validate the token with the same {@link JwtService}.
  */
 @Configuration
 @EnableWebSecurity
 public class SecurityConfig {
 
-    private static final Logger log = LoggerFactory.getLogger(SecurityConfig.class);
-
     @Value("${app.cors.allowed-origins}")
     private String allowedOrigins;
 
-    @Value("${app.clerk.jwks-uri}")
-    private String clerkJwksUri;
-
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwtService) throws Exception {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/ws/**").permitAll()
+                        .requestMatchers("/api/auth/**").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .anyRequest().authenticated()
                 )
-                .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.decoder(jwtDecoder())));
+                .oauth2ResourceServer(oauth2 -> oauth2.jwt(jwt -> jwt.decoder(jwtService.decoder())));
         return http.build();
     }
 
-    /**
-     * Shared decoder backed by Clerk's public JWKS (signature + exp/nbf with the
-     * default 60 s clock skew). Issuer is not pinned so custom JWT templates work.
-     */
     @Bean
-    public JwtDecoder jwtDecoder() {
-        if (clerkJwksUri == null || clerkJwksUri.isBlank()) {
-            throw new IllegalStateException("CLERK_JWKS_URI is not configured");
-        }
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(clerkJwksUri).build();
-        decoder.setJwtValidator(JwtValidators.createDefault());
-        log.info("[Security] Clerk JWT decoder configured for {}", clerkJwksUri.replaceAll("^(https?://[^/]+).*", "$1"));
-        return decoder;
+    public JwtDecoder jwtDecoder(JwtService jwtService) {
+        return jwtService.decoder();
+    }
+
+    @Bean
+    public PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
     }
 
     @Bean

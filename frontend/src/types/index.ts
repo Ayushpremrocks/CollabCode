@@ -4,7 +4,6 @@ export interface Room {
   name: string;
   ownerUsername: string;
   ownerId: number;
-  ownerClerkId?: string;
   createdAt: string;
   expiresAt: string | null;
   participants: string[];

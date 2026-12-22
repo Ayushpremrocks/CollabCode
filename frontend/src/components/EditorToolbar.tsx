@@ -138,6 +138,8 @@ export function EditorToolbar(props: EditorToolbarProps) {
             {(close) => (
               <div className="w-56">
                 <input
+                  id="language-search"
+                  name="languageSearch"
                   autoFocus
                   className="cc-input mb-1"
                   placeholder="Search languages"

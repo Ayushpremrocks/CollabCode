@@ -1,9 +1,9 @@
 package com.collabcode.websocket;
 
 import com.collabcode.model.User;
-import com.collabcode.security.ClerkJwtValidator;
+import com.collabcode.repository.UserRepository;
+import com.collabcode.security.JwtService;
 import com.collabcode.service.RoomService;
-import com.collabcode.service.UserProvisioningService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.annotation.Lazy;
@@ -42,15 +42,15 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
     static final Pattern ROOM_DESTINATION = Pattern.compile("^/(topic|app)/room/([A-Z0-9]{4,20})/[a-z-]+$");
     private static final String ALLOWED_ROOMS_ATTR = "collabcode.allowedRooms";
 
-    private final ClerkJwtValidator clerkJwtValidator;
-    private final UserProvisioningService userProvisioningService;
+    private final JwtService jwtService;
+    private final UserRepository userRepository;
     private final RoomService roomService;
 
-    public StompAuthChannelInterceptor(ClerkJwtValidator clerkJwtValidator,
-                                       UserProvisioningService userProvisioningService,
+    public StompAuthChannelInterceptor(JwtService jwtService,
+                                       UserRepository userRepository,
                                        @Lazy RoomService roomService) {
-        this.clerkJwtValidator = clerkJwtValidator;
-        this.userProvisioningService = userProvisioningService;
+        this.jwtService = jwtService;
+        this.userRepository = userRepository;
         this.roomService = roomService;
     }
 
@@ -73,15 +73,16 @@ public class StompAuthChannelInterceptor implements ChannelInterceptor {
         }
         Jwt jwt;
         try {
-            jwt = clerkJwtValidator.decode(authHeader.substring(7));
+            jwt = jwtService.decode(authHeader.substring(7));
         } catch (Exception e) {
             log.info("[STOMP] Rejected CONNECT: {}", e.getMessage());
-            throw new IllegalArgumentException("Invalid or expired Clerk session token");
+            throw new IllegalArgumentException("Invalid or expired session token");
         }
-        User user = userProvisioningService.getOrCreateUser(
-                jwt.getSubject(), jwt.getClaimAsString("username"), jwt.getClaimAsString("email"));
+        Long userId = JwtService.extractUserId(jwt);
+        User user = userRepository.findById(userId)
+                .orElseThrow(() -> new IllegalArgumentException("User not found"));
 
-        StompPrincipal principal = new StompPrincipal(user.getId(), user.getUsername(), user.getClerkUserId());
+        StompPrincipal principal = new StompPrincipal(user.getId(), user.getUsername());
         accessor.setUser(new UsernamePasswordAuthenticationToken(
                 principal, null, List.of(new SimpleGrantedAuthority("ROLE_USER"))));
         return message;

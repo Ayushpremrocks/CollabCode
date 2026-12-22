@@ -198,6 +198,8 @@ export function AgentDebugPanel({
 
               <div className="relative">
                 <textarea
+                  id="debug-agent-hint"
+                  name="debugHint"
                   value={hint}
                   onChange={e => setHint(e.target.value.slice(0, MAX_HINT_LENGTH))}
                   placeholder="Describe what's wrong (optional)…"

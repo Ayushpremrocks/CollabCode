@@ -155,8 +155,6 @@ export class CollaborationProvider {
 
     let token: string | null = null;
     try {
-      // After an auth failure always ask Clerk for a brand-new token (the cached
-      // one may have expired while e.g. Render was cold-starting).
       token = await this.opts.getToken({ fresh: this.authFailures > 0 });
     } catch (err) {
       console.warn('[Yjs] Could not get a session token', err);

@@ -1,10 +1,10 @@
 package com.collabcode.websocket;
 
 import com.collabcode.model.User;
-import com.collabcode.security.ClerkJwtValidator;
+import com.collabcode.repository.UserRepository;
+import com.collabcode.security.JwtService;
 import com.collabcode.service.PresenceService;
 import com.collabcode.service.RoomService;
-import com.collabcode.service.UserProvisioningService;
 import com.collabcode.websocket.yjs.YjsProtocol;
 import com.collabcode.websocket.yjs.YjsRoom;
 import com.collabcode.websocket.yjs.YjsRoomManager;
@@ -54,19 +54,19 @@ public class YjsWebSocketHandler extends BinaryWebSocketHandler {
     private final YjsRoomManager roomManager;
     private final RoomService roomService;
     private final PresenceService presenceService;
-    private final ClerkJwtValidator clerkJwtValidator;
-    private final UserProvisioningService userProvisioningService;
+    private final JwtService jwtService;
+    private final UserRepository userRepository;
 
     public YjsWebSocketHandler(YjsRoomManager roomManager,
                                RoomService roomService,
                                PresenceService presenceService,
-                               ClerkJwtValidator clerkJwtValidator,
-                               UserProvisioningService userProvisioningService) {
+                               JwtService jwtService,
+                               UserRepository userRepository) {
         this.roomManager = roomManager;
         this.roomService = roomService;
         this.presenceService = presenceService;
-        this.clerkJwtValidator = clerkJwtValidator;
-        this.userProvisioningService = userProvisioningService;
+        this.jwtService = jwtService;
+        this.userRepository = userRepository;
     }
 
     @Override
@@ -84,15 +84,18 @@ public class YjsWebSocketHandler extends BinaryWebSocketHandler {
         Jwt jwt;
         try {
             if (token == null || token.isBlank()) throw new IllegalArgumentException("missing token");
-            jwt = clerkJwtValidator.decode(token);
+            jwt = jwtService.decode(token);
         } catch (Exception e) {
             log.info("[Yjs] Rejected connection to room {}: {}", roomCode, e.getMessage());
             session.close(new CloseStatus(YjsProtocol.CLOSE_UNAUTHORIZED, "Invalid or expired session token"));
             return;
         }
 
-        User user = userProvisioningService.getOrCreateUser(
-                jwt.getSubject(), jwt.getClaimAsString("username"), jwt.getClaimAsString("email"));
+        User user = userRepository.findById(JwtService.extractUserId(jwt)).orElse(null);
+        if (user == null) {
+            session.close(new CloseStatus(YjsProtocol.CLOSE_UNAUTHORIZED, "User not found"));
+            return;
+        }
 
         RoomService.RoomAccess access = roomService.getAccess(roomCode, user.getId());
         if (!access.exists() || access.expired()) {

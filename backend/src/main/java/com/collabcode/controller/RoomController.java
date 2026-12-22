@@ -2,17 +2,20 @@ package com.collabcode.controller;
 
 import com.collabcode.dto.*;
 import com.collabcode.model.User;
+import com.collabcode.repository.UserRepository;
+import com.collabcode.security.JwtService;
 import com.collabcode.service.ChatHistoryService;
 import com.collabcode.service.CodeExecutionService;
 import com.collabcode.service.DocumentService;
 import com.collabcode.service.RoomService;
-import com.collabcode.service.UserProvisioningService;
 import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.util.Base64;
 import java.util.List;
@@ -27,32 +30,30 @@ public class RoomController {
     private final CodeExecutionService codeExecutionService;
     private final ChatHistoryService chatHistoryService;
     private final SimpMessagingTemplate messagingTemplate;
-    private final UserProvisioningService userProvisioningService;
+    private final UserRepository userRepository;
 
     public RoomController(RoomService roomService,
                           DocumentService documentService,
                           CodeExecutionService codeExecutionService,
                           ChatHistoryService chatHistoryService,
                           SimpMessagingTemplate messagingTemplate,
-                          UserProvisioningService userProvisioningService) {
+                          UserRepository userRepository) {
         this.roomService = roomService;
         this.documentService = documentService;
         this.codeExecutionService = codeExecutionService;
         this.chatHistoryService = chatHistoryService;
         this.messagingTemplate = messagingTemplate;
-        this.userProvisioningService = userProvisioningService;
+        this.userRepository = userRepository;
     }
 
     @PostMapping
     public RoomResponse createRoom(@Valid @RequestBody CreateRoomRequest request, @AuthenticationPrincipal Jwt jwt) {
-        return roomService.createRoom(request, jwt.getSubject(),
-                jwt.getClaimAsString("username"), jwt.getClaimAsString("email"));
+        return roomService.createRoom(request, JwtService.extractUserId(jwt));
     }
 
     @PostMapping("/join")
     public RoomResponse joinRoom(@Valid @RequestBody JoinRoomRequest request, @AuthenticationPrincipal Jwt jwt) {
-        return roomService.joinRoom(request.getRoomCode().trim().toUpperCase(), jwt.getSubject(),
-                jwt.getClaimAsString("username"), jwt.getClaimAsString("email"));
+        return roomService.joinRoom(request.getRoomCode().trim().toUpperCase(), JwtService.extractUserId(jwt));
     }
 
     @GetMapping("/{roomCode}")
@@ -131,7 +132,8 @@ public class RoomController {
     }
 
     private User currentUser(Jwt jwt) {
-        return userProvisioningService.getOrCreateUser(jwt.getSubject(),
-                jwt.getClaimAsString("username"), jwt.getClaimAsString("email"));
+        Long userId = JwtService.extractUserId(jwt);
+        return userRepository.findById(userId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "User not found"));
     }
 }

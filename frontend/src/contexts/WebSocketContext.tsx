@@ -30,10 +30,9 @@ export function WebSocketProvider({ children }: { children: ReactNode }) {
       reconnectDelay: 5000,
       heartbeatIncoming: 10000,
       heartbeatOutgoing: 10000,
-      // Runs before EVERY connect, including automatic reconnects. Clerk tokens
-      // expire after ~60 s, so reusing the first token made every reconnect fail.
+      // Runs before EVERY connect, including automatic reconnects.
       beforeConnect: async (c) => {
-        const token = await getTokenRef.current({ fresh: true }).catch(() => null);
+        const token = await getTokenRef.current().catch(() => null);
         c.connectHeaders = token ? { Authorization: `Bearer ${token}` } : {};
       },
       onConnect: () => setConnected(true),

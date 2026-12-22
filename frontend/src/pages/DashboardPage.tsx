@@ -200,7 +200,7 @@ export function DashboardPage() {
 
   // Always greet by the person's real name — never by an internal id.
   const firstName = user?.displayName.split(' ')[0] ?? '';
-  const isHostOf = (room: Room) => !!user && room.ownerClerkId === user.clerkUserId;
+  const isHostOf = (room: Room) => !!user && room.ownerId === user.userId;
 
   return (
     <div className="min-h-screen" style={{ background: 'var(--cc-bg)' }}>
@@ -242,6 +242,8 @@ export function DashboardPage() {
             </div>
             <div className="flex gap-2">
               <input
+                id="new-room-name"
+                name="roomName"
                 className="cc-input"
                 value={newRoomName}
                 onChange={(e) => setNewRoomName(e.target.value)}
@@ -266,6 +268,8 @@ export function DashboardPage() {
             </div>
             <div className="flex gap-2">
               <input
+                id="join-room-code"
+                name="roomCode"
                 className="cc-input font-code tracking-[0.2em] uppercase"
                 value={joinCode}
                 onChange={(e) => setJoinCode(e.target.value)}

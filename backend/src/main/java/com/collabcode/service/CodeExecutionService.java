@@ -44,12 +44,12 @@ public class CodeExecutionService {
     private static final Map<String, String> LANGUAGE_TO_WANDBOX_COMPILER = Map.ofEntries(
             Map.entry("javascript", "nodejs-20.17.0"),
             Map.entry("typescript", "typescript-5.6.2"),
-            Map.entry("python", "cpython-3.13.8"),
+            Map.entry("python", "cpython-3.13.18"),
             Map.entry("java", "openjdk-jdk-21+35"),
             Map.entry("cpp", "gcc-head"),
             Map.entry("c", "gcc-head-c"),
             Map.entry("csharp", "dotnetcore-8.0.402"),
-            Map.entry("go", "go-1.23.2"),
+            Map.entry("go", "go-1.23.12"),
             Map.entry("rust", "rust-1.82.0"),
             Map.entry("swift", "swift-6.0.1"),
             Map.entry("ruby", "ruby-3.4.9"),
@@ -103,7 +103,9 @@ public class CodeExecutionService {
 
             HttpResponse<String> response = client().send(apiRequest, HttpResponse.BodyHandlers.ofString());
             if (response.statusCode() >= 400) {
-                log.warn("Wandbox returned HTTP {}", response.statusCode());
+                String respBody = response.body();
+                String snippet = respBody != null && respBody.length() > 300 ? respBody.substring(0, 300) + "..." : respBody;
+                log.warn("Wandbox returned HTTP {}: {}", response.statusCode(), snippet);
                 return error("API Error", "The execution server returned HTTP " + response.statusCode() + ". Try again shortly.");
             }
             return map(objectMapper.readValue(response.body(), WandboxResponse.class));

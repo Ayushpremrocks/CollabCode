@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
                 + "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration,"
                 + "org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration,"
                 + "org.springframework.boot.autoconfigure.sql.init.SqlInitializationAutoConfiguration",
-        "CLERK_JWKS_URI=https://example.invalid/.well-known/jwks.json",
+        "JWT_SECRET=test-secret-for-smoke-tests-only-change-in-production",
         "ALLOWED_ORIGINS=https://collab-code-application.vercel.app",
         "SPRING_DATASOURCE_URL=jdbc:postgresql://unused/db",
         "SPRING_DATASOURCE_USERNAME=unused",
