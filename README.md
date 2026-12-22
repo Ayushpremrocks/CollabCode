@@ -10,7 +10,7 @@
 [![Java](https://img.shields.io/badge/Java-21-ED8B00?logo=openjdk&logoColor=white)](https://openjdk.org/)
 [![Google Gemini](https://img.shields.io/badge/AI-Google_Gemini-8E75B2?logo=googlegemini&logoColor=white)](https://ai.google.dev/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-4169E1?logo=postgresql&logoColor=white)](https://neon.tech/)
-[![Clerk](https://img.shields.io/badge/Auth-Clerk-6C47FF?logo=clerk&logoColor=white)](https://clerk.com/)
+[![JWT Auth](https://img.shields.io/badge/Auth-Spring_Security_JWT-6DB33F?logo=springsecurity&logoColor=white)](https://spring.io/projects/spring-security)
 
 ## 🌐 Live Demo
 
@@ -51,7 +51,7 @@ CollabCode puts everything in one room:
 - **Delete room** — disconnects everyone and removes all history.
 
 ### Run code
-Runs via [Wandbox](https://wandbox.org)'s sandboxed compilers, with your own program input (stdin) and clear output, compiler and error sections.
+Runs via [OnlineCompiler.io](https://onlinecompiler.io)'s sandboxed execution API (`CodeExecutor` interface, with Wandbox kept as a local-only opt-in provider via `EXECUTION_PROVIDER=wandbox`), with your own program input (stdin) and clear output, compiler and error sections.
 
 | Runnable (14) | Editor only |
 |---|---|
@@ -99,11 +99,11 @@ Browser — React 19 · Monaco · Yjs                        (Vercel)
   │                                                                  └─► PostgreSQL snapshots
   ├─ STOMP WebSocket   /ws/stomp       ─► chat · presence · language · room events
   │
-  └─ REST  /api/*  (Clerk JWT)         ─► Spring Boot 3 · Java 21            (Render, Docker)
-                                           ├─ Clerk JWKS (token validation)
+  └─ REST  /api/*  (HS256 JWT)         ─► Spring Boot 3 · Java 21            (Render, Docker)
+                                           ├─ JwtService + BCrypt (built-in auth)
                                            ├─ PostgreSQL / Neon (users, rooms, snapshots)
-                                           ├─ GeminiService ─► Google Gemini
-                                           └─ CodeExecutionService ─► Wandbox
+                                           ├─ GeminiService ─► Google Gemini (gemini-3.1-flash-lite)
+                                           └─ CodeExecutionService (CodeExecutor) ─► OnlineCompiler.io (default) / Wandbox (local-only)
 ```
 
 ### How real-time sync works
@@ -120,11 +120,12 @@ Cursors and names travel over the same socket using Yjs *awareness*. The frame f
 
 ### REST API
 
-All endpoints except `/api/health` require `Authorization: Bearer <Clerk session token>`.
+All endpoints except `/api/health` and `/api/auth/**` require `Authorization: Bearer <JWT>`.
 
 | Method & path | Purpose |
 |---|---|
 | `GET /api/health` | Public liveness check (used to wake the server) |
+| `POST /api/auth/register` · `POST /api/auth/login` | Register · sign in (returns JWT + user) |
 | `GET /api/users/me` | The signed-in user's profile |
 | `POST /api/rooms` · `POST /api/rooms/join` | Create a room · join by code |
 | `GET /api/rooms` · `GET /api/rooms/{code}` | Your rooms · one room (members only) |
@@ -141,9 +142,9 @@ All endpoints except `/api/health` require `Authorization: Bearer <Clerk session
 
 | Layer | Technologies |
 |---|---|
-| **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4, Monaco Editor, Yjs (`y-monaco`, `y-protocols`), `@stomp/stompjs`, Clerk React, Axios, React Router 7 |
-| **Backend** | Spring Boot 3.3, Java 21, Spring Security (OAuth2 resource server), Spring WebSocket (binary + STOMP), Spring Data JPA, Google Gen AI SDK |
-| **Data & services** | PostgreSQL (Neon), Clerk (auth), Google Gemini (AI), Wandbox (code execution) |
+| **Frontend** | React 19, TypeScript, Vite 8, Tailwind CSS v4, Monaco Editor, Yjs (`y-monaco`, `y-protocols`), `@stomp/stompjs`, Axios, React Router 7 |
+| **Backend** | Spring Boot 3.3, Java 21, Spring Security (BCrypt + HS256 JWT via Nimbus), Spring WebSocket (binary + STOMP), Spring Data JPA, Google Gen AI SDK |
+| **Data & services** | PostgreSQL (Neon), Google Gemini (AI), OnlineCompiler.io (code execution; Wandbox local-only opt-in) |
 | **Testing** | JUnit 5, Mockito, Spring MockMvc, Vitest |
 | **Hosting** | Vercel (frontend), Render with Docker (backend), Neon (database) |
 
@@ -178,8 +179,8 @@ frontend/e2e/        Cross-stack tests against the real Java relay
 - **JDK 21** and **Maven 3.9+**
 - **Node.js 22+** and npm
 - A **PostgreSQL** database (local or a free [Neon](https://neon.tech) project)
-- A **[Clerk](https://clerk.com)** application (publishable key + JWKS URL)
 - A **[Google AI Studio](https://aistudio.google.com/app/apikey)** API key
+- An **[OnlineCompiler.io](https://api.onlinecompiler.io/compilers/api-keys/)** API key (or set `EXECUTION_PROVIDER=wandbox` for local dev only)
 
 ### 1. Backend
 
@@ -193,10 +194,13 @@ mvn spring-boot:run       # → http://localhost:8080
 SPRING_DATASOURCE_URL=jdbc:postgresql://your-host/neondb?sslmode=require
 SPRING_DATASOURCE_USERNAME=your_db_user
 SPRING_DATASOURCE_PASSWORD=your_db_password
-CLERK_JWKS_URI=https://your-app.clerk.accounts.dev/.well-known/jwks.json
+JWT_SECRET=your_random_base64_secret
+JWT_EXPIRATION_SECONDS=604800
 ALLOWED_ORIGINS=http://localhost:5173,http://localhost:5174
 SPRING_SQL_INIT_MODE=always
 GEMINI_API_KEY=your_gemini_api_key
+EXECUTION_PROVIDER=onlinecompiler
+ONLINECOMPILER_API_KEY=your_onlinecompiler_api_key
 ```
 
 The database schema is created and migrated automatically on startup (`schema.sql`).
@@ -206,7 +210,6 @@ The database schema is created and migrated automatically on startup (`schema.sq
 Create `frontend/.env.development` (it is git-ignored):
 
 ```env
-VITE_CLERK_PUBLISHABLE_KEY=pk_test_your_clerk_key
 VITE_API_BASE_URL=http://localhost:8080/api
 VITE_WS_BASE_URL=ws://localhost:8080
 ```
@@ -225,7 +228,6 @@ npm run dev               # → http://localhost:5173
 
 | Variable | Description |
 |---|---|
-| `VITE_CLERK_PUBLISHABLE_KEY` | Clerk publishable key |
 | `VITE_API_BASE_URL` | REST base URL, e.g. `https://your-backend/api` |
 | `VITE_WS_BASE_URL` | WebSocket base URL, e.g. `wss://your-backend` |
 
@@ -236,11 +238,15 @@ npm run dev               # → http://localhost:5173
 | `SPRING_DATASOURCE_URL` | ✓ | PostgreSQL JDBC URL |
 | `SPRING_DATASOURCE_USERNAME` | ✓ | Database user |
 | `SPRING_DATASOURCE_PASSWORD` | ✓ | Database password |
-| `CLERK_JWKS_URI` | ✓ | Clerk JWKS URL — must be the **same Clerk instance** as the frontend key |
+| `JWT_SECRET` | ✓ | Strong random secret used to sign/verify HS256 JWTs |
+| `JWT_EXPIRATION_SECONDS` | | JWT lifetime in seconds (default `604800` = 7 days) |
 | `ALLOWED_ORIGINS` | ✓ | Comma-separated frontend origins (CORS and both WebSockets) |
 | `GEMINI_API_KEY` | ✓ for AI | Gemini key — backend only, never sent to the browser |
+| `EXECUTION_PROVIDER` | | `onlinecompiler` (default) or `wandbox` (local-only opt-in; no auto fallback) |
+| `ONLINECOMPILER_API_KEY` | ✓ for running code | OnlineCompiler.io API key — backend only, never sent to the browser |
+| `ONLINECOMPILER_BASE_URL` | | Override API base URL (default `https://api.onlinecompiler.io`) |
 | `SPRING_SQL_INIT_MODE` | | `always` (default) runs `schema.sql` on startup |
-| `GEMINI_MODEL` | | Gemini model id (default `gemini-3.6-flash`) |
+| `GEMINI_MODEL` | | Gemini model id (default `gemini-3.1-flash-lite`) |
 | `YJS_FLUSH_INTERVAL_MS` | | How often changed documents are saved (default `60000`) |
 | `RATE_LIMIT_EXECUTE_PER_MINUTE` | | Code runs per user per minute (default `20`) |
 | `RATE_LIMIT_AGENT_PER_MINUTE` | | AI requests per user per minute (default `6`) |
@@ -265,21 +271,20 @@ The end-to-end suite covers simultaneous edits on different lines (including lin
 
 ---
 
-## Deployment Notes (Vercel + Render + Clerk)
+## Deployment Notes (Vercel + Render + Neon)
 
-- **Use the same Clerk instance on both sides.** The instance in `VITE_CLERK_PUBLISHABLE_KEY` (Vercel) must match `CLERK_JWKS_URI` (Render), or every API call returns 401.
+- **Set `JWT_SECRET`, `ONLINECOMPILER_API_KEY`, and `GEMINI_API_KEY` on Render** (backend only — never expose them as `VITE_*` variables).
 - **`ALLOWED_ORIGINS`** on Render must contain your exact Vercel URL (no trailing slash).
-- **Vercel variables are baked in at build time** — redeploy after changing them.
-- **Clerk development keys** (`pk_test_…`) work on `*.vercel.app` but show a "development mode" badge and have user limits. A Clerk production instance needs a custom domain.
-- **Readable usernames (optional):** in Clerk Dashboard → Sessions → *Customize session token*, add `{"username": "{{user.username}}", "email": "{{user.primary_email_address}}"}`. The app always displays people's real names either way.
-- **Render free tier** sleeps when idle; the app wakes it on page load and retries requests whose sign-in token expired while it was starting.
+- **Vercel variables are baked in at build time** — redeploy after changing `VITE_API_BASE_URL` or `VITE_WS_BASE_URL`.
+- **Execution provider:** keep `EXECUTION_PROVIDER=onlinecompiler` on Render (Wandbox's Cloudflare protection blocks Render's shared outbound IPs with HTTP 403).
+- **Render free tier** sleeps when idle; the app pings `/api/health` on page load to wake it up.
 
 ---
 
 ## Security
 
-- **Secrets stay on the server** — the Gemini key and database credentials are backend-only environment variables; `backend/.env` is git-ignored.
-- **Every request is authenticated** — Clerk JWTs are verified against Clerk's public keys (JWKS) for REST and both WebSockets.
+- **Secrets stay on the server** — `JWT_SECRET`, `GEMINI_API_KEY`, `ONLINECOMPILER_API_KEY`, and database credentials are backend-only environment variables; `backend/.env` is git-ignored.
+- **Passwords & JWTs** — passwords are hashed with BCrypt; every protected REST endpoint and both WebSockets verify HS256 JWTs via the shared `JwtService` decoder.
 - **Room membership is enforced everywhere** — room details, history, chat, the sync socket and every chat/presence subscription require having joined the room. Host actions are checked before anything is broadcast.
 - **Host-only editing is server-side** — edits from non-hosts are rejected by the sync server.
 - **Abuse limits** — code execution and AI endpoints are rate-limited per user.
@@ -312,7 +317,7 @@ The end-to-end suite covers simultaneous edits on different lines (including lin
 ## Limitations
 
 - **Single file per room** — no multi-file projects or persistent disk.
-- **Execution limits** — code runs on Wandbox's public compilers (14 languages, time-limited).
+- **Execution limits** — code runs on OnlineCompiler.io's sandboxed runners (14 languages, time- and memory-limited). Wandbox is available only as a local opt-in (`EXECUTION_PROVIDER=wandbox`).
 - **Agent rounds** — at most 3 fix attempts per run, to bound time and API quota.
 - **Gemini availability** — response times and quotas depend on your Google AI plan.
 - **Single backend instance** — live room state (sync log, presence, chat, rate limits) lives in memory, so the backend runs as one instance, and chat history resets when it restarts.
